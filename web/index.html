@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+
+<body>
+    <h1>Downloader</h1>
+    <input type="text" id="url" placeholder="Enter url download file" />
+    <button onclick="download()">Download</button>
+    <pre id="status"></pre>
+
+    <script>
+        let currentFiles = [];
+
+        function download() {
+            let url = document.getElementById("url").value;
+            const statusEl = document.getElementById("status");
+            statusEl.textContent = "status: loading...";
+            fetch("/download?url=" + encodeURIComponent(url))
+                .then(r => {
+                    if (!r.ok) return r.text().then(t => { throw new Error(t) });
+                    return r.json();
+                })
+                .then(data => {
+                    currentFiles = data.File;
+                    renderStatus(currentFiles);
+                    pollStatuses();
+                })
+                .catch(err => alert("Error: " + err));
+        }
+
+        function renderStatus(files) {
+            document.getElementById("status").textContent = JSON.stringify(files, null, 2);
+        }
+
+        function pollStatuses() {
+            if (currentFiles.length === 0) return;
+            const interval = setInterval(() => {
+                let pending = false;
+                let promises = currentFiles.map(f =>
+                    fetch("/status?file=" + encodeURIComponent(f.Filename))
+                        .then(r => r.json())
+                        .then(updated => {
+                            f.StatusFile = updated.StatusFile;
+                            if (updated.StatusFile === "pending" || updated.StatusFile === "loading") {
+                                pending = true;
+                            }
+                        })
+                );
+
+                Promise.all(promises).then(() => {
+                    renderStatus(currentFiles);
+                    if (!pending) clearInterval(interval);
+                });
+            }, 1000);
+        }
+    </script>
+
+</body>
+
+</html>
